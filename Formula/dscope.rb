@@ -1,8 +1,8 @@
 class Dscope < Formula
   desc "Find what is eating your disk space"
   homepage "https://github.com/dankinsoid/diskscope"
-  version "1.0.2"
-  sha256 "83c789c8313efe17ca7bbfee998f8c1b386991ee7179d5a6723dbee3124dfff1"
+  version "1.0.3"
+  sha256 "fc7d188181a4b5b67da96017d68af07a65125e49c747708329faabe00c461a0a"
   license "MIT"
 
   url "https://github.com/dankinsoid/diskscope/releases/download/v#{version}/dscope-#{version}-macos.tar.gz"
