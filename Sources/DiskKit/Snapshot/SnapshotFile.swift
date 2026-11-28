@@ -35,6 +35,7 @@ public enum SnapshotFile {
         output.append(uint64: UInt64(snapshot.root.subtreeCount))
         output.append(nodes)
 
+        // Foundation writes a temporary file, then renames it over the destination.
         try output.write(to: url, options: .atomic)
     }
 
