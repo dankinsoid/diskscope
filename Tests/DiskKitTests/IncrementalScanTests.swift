@@ -63,7 +63,7 @@ struct IncrementalScanTests {
             .write(to: root.appendingPathComponent("a/deep/added.bin"))
         Thread.sleep(forTimeInterval: 0.8)
 
-        let result = IncrementalScan.update(snapshot)
+        let result = try IncrementalScan.update(snapshot)
 
         #expect(result.fellBackToFullScan == nil)
         #expect(result.snapshot.totalSize > originalSize)
@@ -82,7 +82,7 @@ struct IncrementalScanTests {
         try FileManager.default.removeItem(at: root.appendingPathComponent("a/deep"))
         Thread.sleep(forTimeInterval: 0.8)
 
-        let result = IncrementalScan.update(snapshot)
+        let result = try IncrementalScan.update(snapshot)
 
         #expect(result.fellBackToFullScan == nil)
         #expect(result.snapshot.root.node(atPath: root.appendingPathComponent("a/deep").path) == nil)
@@ -103,7 +103,7 @@ struct IncrementalScanTests {
         try Data(repeating: 4, count: 60_000).write(to: fresh.appendingPathComponent("payload.bin"))
         Thread.sleep(forTimeInterval: 0.8)
 
-        let result = IncrementalScan.update(snapshot)
+        let result = try IncrementalScan.update(snapshot)
 
         #expect(result.fellBackToFullScan == nil)
         #expect(result.snapshot.root.node(atPath: fresh.path) != nil)
@@ -119,7 +119,7 @@ struct IncrementalScanTests {
         let snapshot = scan(root)
         Thread.sleep(forTimeInterval: 0.8)
 
-        let result = IncrementalScan.update(snapshot)
+        let result = try IncrementalScan.update(snapshot)
 
         #expect(result.rescanned == 0)
         #expect(result.delta == 0)
@@ -136,7 +136,7 @@ struct IncrementalScanTests {
             rootPath: root.path,
             journalPosition: 0
         )
-        let result = IncrementalScan.update(stale)
+        let result = try IncrementalScan.update(stale)
 
         #expect(result.fellBackToFullScan == .noPosition)
         expectMatchesFullScan(result.snapshot, root, "fallback")
@@ -151,6 +151,76 @@ struct IncrementalScanTests {
             "/work/other",
         ]
         #expect(IncrementalScan.topmost(paths) == ["/work/other", "/work/project"])
+    }
+
+    @Test("events for unknown directories and descendants rescan the root once")
+    func coalescesResolvedTargets() throws {
+        let root = try makeTree()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let snapshot = scan(root)
+        let originalSize = snapshot.totalSize
+        try FileManager.default.removeItem(at: root.appendingPathComponent("b"))
+        let resolved = IncrementalScan.realPath(root.path)
+
+        let result = try IncrementalScan.refresh(
+            snapshot, options: snapshot.options,
+            outcome: .changed(directories: ["\(resolved)/0-deleted", "\(resolved)/1-deleted", "\(resolved)/a/deep"]),
+            position: snapshot.journalPosition
+        )
+
+        #expect(result.rescanned == 1)
+        #expect(result.fellBackToFullScan == .rootChanged)
+        #expect(result.delta == result.snapshot.totalSize - originalSize)
+        #expect(result.delta < 0)
+        expectMatchesFullScan(result.snapshot, root, "coalesced root rescan")
+    }
+
+    @Test("a partial size collapse is verified by a full scan")
+    func verifiesLargeDrop() throws {
+        let root = try makeTree()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let large = root.appendingPathComponent("a/large.bin")
+        try Data(repeating: 1, count: 2_000_000).write(to: large)
+        let snapshot = scan(root)
+        try FileManager.default.removeItem(at: large)
+        let resolved = IncrementalScan.realPath(root.path)
+
+        let result = try IncrementalScan.refresh(
+            snapshot, options: snapshot.options, outcome: .changed(directories: ["\(resolved)/a"]),
+            position: snapshot.journalPosition
+        )
+
+        #expect(result.fellBackToFullScan == .sizeCollapsed)
+        expectMatchesFullScan(result.snapshot, root, "verified large deletion")
+    }
+
+    @Test("a populated subtree becoming unreadable aborts the update", .enabled(if: geteuid() != 0))
+    func rejectsLossOfAccess() throws {
+        let root = try makeTree()
+        let nested = root.appendingPathComponent("a/deep")
+        defer {
+            _ = chmod(nested.path, 0o700)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let snapshot = scan(root)
+        let size = snapshot.totalSize
+        try #require(chmod(nested.path, 0) == 0)
+        let resolved = IncrementalScan.realPath(root.path)
+
+        #expect(throws: UpdateError.self) {
+            try IncrementalScan.refresh(
+                snapshot, options: snapshot.options, outcome: .changed(directories: ["\(resolved)/a"]),
+                position: snapshot.journalPosition
+            )
+        }
+        #expect(snapshot.totalSize == size)
+    }
+
+    @Test("path coalescing handles the root and siblings with a common prefix")
+    func coalescesRootAndPrefixedPaths() {
+        let paths: Set = ["/work", "/work-old", "/work/build"]
+        #expect(IncrementalScan.topmost(paths) == ["/work", "/work-old"])
+        #expect(IncrementalScan.topmost(paths.union(["/"])) == ["/"])
     }
 }
 

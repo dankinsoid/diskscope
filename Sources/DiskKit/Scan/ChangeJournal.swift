@@ -27,6 +27,8 @@ public enum ChangeJournal {
             case tooOld = "too much has changed since the snapshot"
             case dropped = "the system dropped events"
             case unavailable = "the change journal is unavailable"
+            case rootChanged = "changes affect the scan root"
+            case sizeCollapsed = "the measured size dropped by at least 90%"
         }
     }
 

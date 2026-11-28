@@ -54,6 +54,23 @@ struct SnapshotFileTests {
         #expect(restoredCount == originals.count)
     }
 
+    @Test("replacing a snapshot leaves existing readers on the old file")
+    func replacesAtomically() throws {
+        let url = temporaryURL()
+        let root = Node(name: "/root", kind: .directory, size: 100)
+        try SnapshotFile.write(Snapshot(root: root, rootPath: root.path), to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let reader = try FileHandle(forReadingFrom: url)
+        defer { try? reader.close() }
+        let original = try Data(contentsOf: url)
+
+        root.size = 200
+        try SnapshotFile.write(Snapshot(root: root, rootPath: root.path), to: url)
+
+        #expect(try reader.readToEnd() == original)
+        #expect(try SnapshotFile.read(from: url).totalSize == 200)
+    }
+
     @Test("preserves dates, errors and missing values")
     func preservesOptionalFields() throws {
         let root = Node(name: "/root", kind: .directory, size: 100, fileCount: 1)

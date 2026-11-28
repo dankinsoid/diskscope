@@ -20,6 +20,9 @@ jobs:
       - name: Test
         run: swift test
 
+      - name: Check that failed updates preserve snapshots
+        run: python3 Tests/CLI/update.py "$(swift build -c release --show-bin-path)/dscope"
+
       - name: Check the embedded skill matches its source
         run: |
           ./Scripts/embed-skill.sh

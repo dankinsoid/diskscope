@@ -31,7 +31,7 @@ struct UpdateCommand: ParsableCommand {
         let snapshot = try SnapshotFile.read(from: url)
 
         let started = Date()
-        let result = IncrementalScan.update(
+        let result = try IncrementalScan.update(
             snapshot,
             options: snapshot.options,
             report: verbose ? { Output.note("  rescan \($0)") } : nil
