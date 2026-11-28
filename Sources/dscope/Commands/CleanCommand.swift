@@ -17,15 +17,15 @@ struct CleanCommand: ParsableCommand {
         """
     )
 
-    @Argument(help: "Text, glob or regular expression to match.")
-    var query: String
+    @Argument(help: "Pattern to match, or the directory to scan with --name.")
+    var query: String?
 
     @OptionGroup var source: SourceOptions
     @OptionGroup var filter: FilterOptions
     @OptionGroup var format: FormatOptions
 
     @Option(name: .shortAndLong, help: "Match as substring, glob or regex.")
-    var mode: MatchMode = .substring
+    var mode: MatchMode?
 
     @Option(name: .long, parsing: .upToNextOption, help: "Keep matches whose path contains any of these.")
     var except: [String] = []
@@ -52,13 +52,30 @@ struct CleanCommand: ParsableCommand {
     }
 
     func run() throws {
-        let snapshot = try source.load(quiet: format.json)
+        var source = source
+        var filter = filter
+        if filter.name != nil {
+            guard source.directory == nil else {
+                throw ValidationError("with --name, give at most one directory to scan")
+            }
+            source.directory = query
+        }
+        guard let query = filter.name ?? query, !query.isEmpty else {
+            throw ValidationError("give a pattern to match, positionally or with --name")
+        }
+        if let mode {
+            if (filter.glob || filter.regex), filter.mode != mode {
+                throw ValidationError("--mode conflicts with --glob or --regex")
+            }
+            filter.glob = mode == .glob
+            filter.regex = mode == .regex
+        }
         var conditions = try filter.build(defaultPattern: query)
-        conditions.pattern = try Pattern(query, mode: mode)
         if conditions.size.isEmpty {
             conditions.size = SizeBound(minimum: try SizeArgument.parse(min))
         }
 
+        let snapshot = try source.load(quiet: format.json)
         let matches = snapshot.searchTopmost(conditions, sortedBy: .size)
         let kept = matches.filter { node in except.contains { node.path.contains($0) } }
         let doomed = matches.filter { node in !except.contains { node.path.contains($0) } }

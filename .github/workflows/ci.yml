@@ -32,3 +32,4 @@ jobs:
           "$BINARY" --version
           "$BINARY" scan . --depth 1 --json > /tmp/scan.json
           python3 -c "import json;d=json.load(open('/tmp/scan.json'));assert d['totalBytes']>0,d"
+          python3 Tests/CLI/clean.py "$BINARY"
