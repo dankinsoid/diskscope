@@ -7,8 +7,10 @@ struct SourceOptions: ParsableArguments {
 
     static let wholeDisk = "/"
 
-    @Argument(help: "Directory to scan. Defaults to the whole disk.")
-    var path: String = SourceOptions.wholeDisk
+    @Argument(help: ArgumentHelp("Directory to scan. Defaults to the whole disk.", valueName: "path"))
+    var directory: String?
+
+    var path: String { directory ?? Self.wholeDisk }
 
     @Option(
         name: [.customShort("S"), .long],
@@ -34,7 +36,7 @@ struct SourceOptions: ParsableArguments {
         under: String? = nil
     ) -> SourceOptions {
         var options = SourceOptions()
-        options.path = path
+        options.directory = path
         options.snapshot = snapshot
         options.crossMounts = crossMounts
         options.allVolumes = allVolumes
